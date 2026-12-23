@@ -3,11 +3,10 @@ import {qrcodegen} from "../qrcodegen";
 import {FormsModule} from "@angular/forms";
 
 @Component({
-  selector: 'app-qr-generator',
-  standalone: true,
-  imports: [FormsModule],
-  templateUrl: './qr-generator.component.html',
-  styleUrl: './qr-generator.component.css'
+    selector: 'app-qr-generator',
+    imports: [FormsModule],
+    templateUrl: './qr-generator.component.html',
+    styleUrl: './qr-generator.component.css'
 })
 export class QrGeneratorComponent implements OnInit, AfterViewInit{
   qr_code_content: string|undefined

@@ -1,114 +1,250 @@
-import {AfterViewInit, Component, ElementRef, OnInit, ViewChild, ChangeDetectionStrategy} from '@angular/core';
-import {qrcodegen} from "../qrcodegen";
-import {FormsModule} from "@angular/forms";
+import {AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, ViewChild} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {qrcodegen} from '../qrcodegen';
+import {CANVAS_SIZE_PRESETS, clampCanvasSize, canvasDataUrl, downloadFileName, DownloadFormat, MAX_CANVAS_SIZE, mimeTypeForFormat, MIN_CANVAS_SIZE} from './qr-download';
+import {computeLayout, EccLevel, encodeErrorMessage, encodeQrPayload, IconShape, iconMayReduceScanability, modulePixel} from './qr-encode';
+import {buildPayload, ContentType, emptyContentModel} from './qr-payload';
+import {qrToSvg} from './qr-svg';
 
 @Component({
-    selector: 'app-qr-generator',
-    imports: [FormsModule],
-    templateUrl: './qr-generator.component.html',
-    changeDetection: ChangeDetectionStrategy.Eager,
-    styleUrl: './qr-generator.component.css'
+  selector: 'app-qr-generator',
+  imports: [FormsModule],
+  templateUrl: './qr-generator.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
+  styleUrl: './qr-generator.component.css',
 })
-export class QrGeneratorComponent implements OnInit, AfterViewInit{
-  qr_code_content: string|undefined
-  @ViewChild('canvas', { static: false }) canvas: ElementRef<HTMLCanvasElement>|undefined;
-  private ctx: CanvasRenderingContext2D|undefined;
-  canvasDimension=500;
-  dimension: number|undefined;
-  img: HTMLImageElement|undefined;
-  icon_image_border_size = 10;
-  square_size = 10;
-  qr_code_color: string|undefined;
-  icon_image_border_color: string|undefined;
-  ngOnInit(): void {
-  }
+export class QrGeneratorComponent implements AfterViewInit {
+  @ViewChild('canvas', {static: true}) canvas!: ElementRef<HTMLCanvasElement>;
+
+  readonly sizePresets = CANVAS_SIZE_PRESETS;
+  readonly minCanvasSize = MIN_CANVAS_SIZE;
+  readonly maxCanvasSize = MAX_CANVAS_SIZE;
+
+  content = emptyContentModel();
+  canvasSizeMode: 'preset' | 'custom' = 'preset';
+  canvasDimension = 500;
+  customCanvasSize = 500;
+  quietZone = 4;
+  eccLevel: EccLevel = 'H';
+  qrColor = '#000000';
+  backgroundColor = '#ffffff';
+  iconSizePercent = 18;
+  iconPadding = 4;
+  iconBorderSize = 4;
+  iconBorderColor = '#000000';
+  iconShape: IconShape = 'rounded';
+  downloadName = 'qr-code';
+  downloadFormat: DownloadFormat = 'png';
+
+  img: HTMLImageElement | undefined;
+  dimension: number | undefined;
+  errorMessage = '';
+  iconWarning = '';
+  payloadPreview = '';
 
   ngAfterViewInit(): void {
-    if(this.canvas) {
-      const canvasEl: HTMLCanvasElement = this.canvas.nativeElement;
-      this.ctx = canvasEl.getContext('2d')!;
-    }
+    this.redraw();
   }
 
-  onFileSelected(event: Event) {
+  get contentType(): ContentType {
+    return this.content.type;
+  }
+
+  onContentTypeChange(): void {
+    this.redraw();
+  }
+
+  onCanvasModeChange(): void {
+    if (this.canvasSizeMode === 'custom') {
+      this.customCanvasSize = this.canvasDimension;
+    } else if (!this.sizePresets.includes(this.canvasDimension)) {
+      this.canvasDimension = 500;
+    }
+    this.redraw();
+  }
+
+  onPresetSizeChange(): void {
+    this.redraw();
+  }
+
+  onCustomSizeChange(): void {
+    this.canvasDimension = clampCanvasSize(this.customCanvasSize);
+    this.customCanvasSize = this.canvasDimension;
+    this.redraw();
+  }
+
+  onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    if (input.files && input.files[0]) {
-      const file = input.files[0];
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        this.img = new Image();
-        this.img.onload = () => {
-          this.inputChange();
-        };
-        this.img.src = e.target!.result as string;
+    const file = input.files?.[0];
+    if (!file) {
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        this.img = image;
+        this.redraw();
       };
-
-      reader.readAsDataURL(file);
-    }
+      image.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
   }
 
-  inputChange(): void {
-    let qrCode: qrcodegen.QrCode|undefined;
-    let qr_offset: number = 0;
-    if(this.qr_code_content) {
-      let segs: Array<qrcodegen.QrSegment> = qrcodegen.QrSegment.makeSegments(this.qr_code_content)
-      qrCode = qrcodegen.QrCode.encodeSegments(segs,qrcodegen.QrCode.Ecc.HIGH,5,40,-1,true)
-      this.dimension = qrCode.size
-      this.square_size = Math.floor(this.canvasDimension/this.dimension)//Math.floor(this.canvasDimension/qrCode.size)
-      qr_offset = Math.ceil((this.canvasDimension - (this.square_size*this.dimension))/2)
-      // this.square_size=max_square_size>2?max_square_size:2;
-      console.log(qrCode)
-    }else{
-      this.dimension=undefined
+  removeIcon(fileInput?: HTMLInputElement): void {
+    this.img = undefined;
+    if (fileInput) {
+      fileInput.value = '';
     }
-    this.ctx?.reset();
-    if (this.ctx && qrCode && this.dimension) {
-      this.ctx.fillStyle = this.qr_code_color?this.qr_code_color:"black";
-      for(let i=0;i<this.dimension;i++){
-        for(let ii=0;ii < this.dimension;ii++){
-          if(qrCode.getModule(i,ii)===true){
-            this.ctx.fillRect(i*this.square_size+qr_offset, ii*this.square_size+qr_offset, Math.ceil(this.square_size), Math.ceil(this.square_size));
-          }
+    this.redraw();
+  }
+
+  currentPayload(): string {
+    return buildPayload(this.content);
+  }
+
+  redraw(): void {
+    const canvasEl = this.canvas?.nativeElement;
+    if (!canvasEl) {
+      return;
+    }
+    const size = clampCanvasSize(this.canvasDimension);
+    this.canvasDimension = size;
+    canvasEl.width = size;
+    canvasEl.height = size;
+    const ctx = canvasEl.getContext('2d');
+    if (!ctx) {
+      return;
+    }
+
+    this.errorMessage = '';
+    this.iconWarning = '';
+    const payload = this.currentPayload();
+    this.payloadPreview = payload;
+
+    ctx.fillStyle = this.backgroundColor || '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+
+    if (!payload) {
+      this.dimension = undefined;
+      return;
+    }
+
+    let qr: qrcodegen.QrCode;
+    try {
+      qr = encodeQrPayload(payload, this.eccLevel);
+    } catch (error) {
+      this.dimension = undefined;
+      this.errorMessage = encodeErrorMessage(error);
+      return;
+    }
+
+    this.dimension = qr.size;
+    const layout = computeLayout(qr.size, size, this.quietZone);
+    ctx.fillStyle = this.qrColor || '#000000';
+    for (let y = 0; y < qr.size; y++) {
+      for (let x = 0; x < qr.size; x++) {
+        if (qr.getModule(x, y)) {
+          const {px, py} = modulePixel(layout, x, y);
+          ctx.fillRect(px, py, layout.modulePx, layout.modulePx);
         }
       }
-      if(this.dimension){
-        let sizeOfIcon = Math.floor(this.dimension*0.3)
-        let startingPoint = (this.dimension-sizeOfIcon)/2
-        if(this.img){
-          // this.ctx.clearRect(startingPoint*this.square_size+qr_offset, startingPoint*this.square_size+qr_offset,sizeOfIcon*this.square_size, sizeOfIcon*this.square_size);
-          this.ctx.drawImage(this.img, startingPoint*this.square_size+qr_offset, startingPoint*this.square_size+qr_offset,sizeOfIcon*this.square_size, sizeOfIcon*this.square_size);
-          if(this.icon_image_border_size > 0){
-            this.ctx.strokeStyle = this.icon_image_border_color?this.icon_image_border_color:"black";
-            this.ctx.lineWidth = this.icon_image_border_size;
-            this.ctx.beginPath();
-            this.ctx.roundRect(startingPoint*this.square_size+qr_offset+Math.ceil(this.ctx.lineWidth/2), startingPoint*this.square_size+qr_offset+Math.ceil(this.ctx.lineWidth/2),sizeOfIcon*this.square_size-this.ctx.lineWidth, sizeOfIcon*this.square_size-this.ctx.lineWidth, [10,10,10,10]);
-            this.ctx.stroke();
-          }else{
+    }
 
-          }
-        }
+    if (this.img) {
+      if (iconMayReduceScanability(this.iconSizePercent, this.eccLevel)) {
+        this.iconWarning =
+          'The icon covers more of the code than this error-correction level can typically recover. Shrink the icon or raise error correction so scanners can still read the code.';
       }
+      this.drawIcon(ctx, layout.modulePx, layout.offset, qr.size, layout.quietZone);
     }
-    console.log(this.qr_code_content)
   }
 
-  onBorderChanged(event: Event): void {
-    this.inputChange();
-  }
-
-  onColorChanged(event: Event) {
-    this.inputChange();
-  }
-  onBorderColorChanged(event: Event) {
-    this.inputChange();
-  }
-
-  download(event: Event) {
-    if(this.ctx) {
-      var link = document.createElement('a');
-      link.download = 'filename.png';
-      link.href = this.ctx.canvas.toDataURL('image/png');
-      link.click();
+  private drawIcon(
+    ctx: CanvasRenderingContext2D,
+    modulePx: number,
+    offset: number,
+    qrSize: number,
+    quietZone: number,
+  ): void {
+    if (!this.img) {
+      return;
     }
+    const iconModules = (qrSize * this.iconSizePercent) / 100;
+    const iconPx = iconModules * modulePx;
+    const pad = Math.max(0, this.iconPadding);
+    const total = iconPx + pad * 2;
+    const center = offset + (quietZone + qrSize / 2) * modulePx;
+    const x = center - total / 2;
+    const y = center - total / 2;
+
+    ctx.save();
+    this.applyIconPath(ctx, x, y, total);
+    ctx.clip();
+    ctx.fillStyle = this.backgroundColor || '#ffffff';
+    ctx.fillRect(x, y, total, total);
+    ctx.drawImage(this.img, x + pad, y + pad, iconPx, iconPx);
+    ctx.restore();
+
+    if (this.iconBorderSize > 0) {
+      ctx.save();
+      ctx.strokeStyle = this.iconBorderColor || '#000000';
+      ctx.lineWidth = this.iconBorderSize;
+      this.applyIconPath(ctx, x, y, total);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private applyIconPath(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+    ctx.beginPath();
+    if (this.iconShape === 'circular') {
+      ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+    } else if (this.iconShape === 'rounded') {
+      const radius = Math.min(size * 0.18, 16);
+      ctx.roundRect(x, y, size, size, radius);
+    } else {
+      ctx.rect(x, y, size, size);
+    }
+  }
+
+  download(): void {
+    const canvasEl = this.canvas?.nativeElement;
+    if (!canvasEl || this.errorMessage || !this.payloadPreview) {
+      return;
+    }
+    const name = downloadFileName(this.downloadName, this.downloadFormat);
+    const link = document.createElement('a');
+    link.download = name;
+    if (this.downloadFormat === 'svg') {
+      try {
+        const qr = encodeQrPayload(this.payloadPreview, this.eccLevel);
+        const svg = qrToSvg(qr, {
+          quietZone: this.quietZone,
+          foreground: this.qrColor || '#000000',
+          background: this.backgroundColor || '#ffffff',
+          icon: this.img
+            ? {
+                href: this.img.src,
+                sizePercent: this.iconSizePercent,
+                padding: this.iconPadding,
+                shape: this.iconShape,
+                borderSize: this.iconBorderSize,
+                borderColor: this.iconBorderColor || '#000000',
+              }
+            : undefined,
+        });
+        const blob = new Blob([svg], {type: mimeTypeForFormat('svg')});
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.click();
+        URL.revokeObjectURL(url);
+      } catch (error) {
+        this.errorMessage = encodeErrorMessage(error);
+      }
+      return;
+    }
+    link.href = canvasDataUrl(canvasEl, this.downloadFormat);
+    link.click();
   }
 }

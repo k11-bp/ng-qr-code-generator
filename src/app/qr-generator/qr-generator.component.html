@@ -1,49 +1,259 @@
-<table>
-  <tr>
-    <th colspan="2"><h1>K11 QR code generator</h1><span id="remark">by K11 IT BP Team</span></th>
-  </tr>
-  <tr>
-    <td>Content</td>
-    <td><input type="text" name="qr-code-content" [(ngModel)]="qr_code_content" (ngModelChange)="inputChange()"/></td>
-  </tr>
-  <tr>
-    <td>Canvas size</td>
-    <td>
-      <select name="qr_code_size" [(ngModel)]="canvasDimension">
-        <option value="100">100px</option>
-        <option value="200">200px</option>
-        <option value="400">400px</option>
-        <option value="500" selected="selected">500px</option>
-        <option value="800">800px</option>
-        <option value="1000">1000px</option>
-      </select>
-    </td>
-  </tr>
-  <tr>
-    <td>Icon</td>
-    <td><input type="file" name="qr-code-icon" (change)="onFileSelected($event)"/></td>
-  </tr>
-  <tr>
-    <td>QR code color</td>
-    <td><input type="color" name="qr-code-color" (change)="onColorChanged($event)" [(ngModel)]="qr_code_color"/></td>
-  </tr>
-  <tr>
-    <td>Border color</td>
-    <td><input type="color" name="qr-code-color" (change)="onBorderColorChanged($event)" [(ngModel)]="icon_image_border_color"/></td>
-  </tr>
-  <tr>
-    <td>Border size: {{icon_image_border_size}}</td>
-    <td><input type="range" min="0" max="15" (change)="onBorderChanged($event)" [(ngModel)]="icon_image_border_size"/></td>
-  </tr>
-  <tr>
-    <td>Dimension</td>
-    <td>{{dimension??"0"}} x {{dimension??"0"}}</td>
-  </tr>
-  <tr>
-    <td></td>
-    <td><button (click)="download($event)">Download</button></td>
-  </tr>
-  <tr>
-    <td colspan="2"><canvas #canvas width="{{canvasDimension}}" height="{{canvasDimension}}" style="border:1px solid #000000;"></canvas></td>
-  </tr>
-</table>
+<div class="qr-app">
+  <header class="qr-header">
+    <h1>K11 QR code generator</h1>
+    <p class="remark">by K11 IT BP Team</p>
+  </header>
+
+  <div class="layout">
+    <form class="controls" (submit)="$event.preventDefault()">
+      <fieldset>
+        <legend>Content</legend>
+        <div class="field">
+          <label for="content-type">Content type</label>
+          <select id="content-type" name="content-type" [(ngModel)]="content.type" (ngModelChange)="onContentTypeChange()">
+            <option value="text">Plain text / URL</option>
+            <option value="wifi">Wi-Fi</option>
+            <option value="email">Email</option>
+            <option value="phone">Phone</option>
+            <option value="sms">SMS</option>
+            <option value="vcard">vCard contact</option>
+          </select>
+        </div>
+
+        @if (content.type === 'text') {
+          <div class="field">
+            <label for="qr-text">Text or URL</label>
+            <textarea id="qr-text" name="qr-text" rows="5" [(ngModel)]="content.text" (ngModelChange)="redraw()"></textarea>
+          </div>
+        }
+
+        @if (content.type === 'wifi') {
+          <div class="field">
+            <label for="wifi-ssid">Network name (SSID)</label>
+            <input id="wifi-ssid" name="wifi-ssid" type="text" [(ngModel)]="content.wifi.ssid" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field">
+            <label for="wifi-security">Security</label>
+            <select id="wifi-security" name="wifi-security" [(ngModel)]="content.wifi.security" (ngModelChange)="redraw()">
+              <option value="WPA">WPA/WPA2</option>
+              <option value="WEP">WEP</option>
+              <option value="nopass">No password</option>
+            </select>
+          </div>
+          @if (content.wifi.security !== 'nopass') {
+            <div class="field">
+              <label for="wifi-password">Password</label>
+              <input id="wifi-password" name="wifi-password" type="text" [(ngModel)]="content.wifi.password" (ngModelChange)="redraw()"/>
+            </div>
+          }
+          <div class="field checkbox">
+            <input id="wifi-hidden" name="wifi-hidden" type="checkbox" [(ngModel)]="content.wifi.hidden" (ngModelChange)="redraw()"/>
+            <label for="wifi-hidden">Hidden network</label>
+          </div>
+        }
+
+        @if (content.type === 'email') {
+          <div class="field">
+            <label for="email-to">To</label>
+            <input id="email-to" name="email-to" type="email" [(ngModel)]="content.email.to" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field">
+            <label for="email-subject">Subject</label>
+            <input id="email-subject" name="email-subject" type="text" [(ngModel)]="content.email.subject" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field">
+            <label for="email-body">Body</label>
+            <textarea id="email-body" name="email-body" rows="3" [(ngModel)]="content.email.body" (ngModelChange)="redraw()"></textarea>
+          </div>
+        }
+
+        @if (content.type === 'phone') {
+          <div class="field">
+            <label for="phone-number">Phone number</label>
+            <input id="phone-number" name="phone-number" type="tel" [(ngModel)]="content.phone" (ngModelChange)="redraw()"/>
+          </div>
+        }
+
+        @if (content.type === 'sms') {
+          <div class="field">
+            <label for="sms-number">Phone number</label>
+            <input id="sms-number" name="sms-number" type="tel" [(ngModel)]="content.sms.number" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field">
+            <label for="sms-message">Message</label>
+            <textarea id="sms-message" name="sms-message" rows="3" [(ngModel)]="content.sms.message" (ngModelChange)="redraw()"></textarea>
+          </div>
+        }
+
+        @if (content.type === 'vcard') {
+          <div class="field-row">
+            <div class="field">
+              <label for="vcard-first">First name</label>
+              <input id="vcard-first" name="vcard-first" type="text" [(ngModel)]="content.vcard.firstName" (ngModelChange)="redraw()"/>
+            </div>
+            <div class="field">
+              <label for="vcard-last">Last name</label>
+              <input id="vcard-last" name="vcard-last" type="text" [(ngModel)]="content.vcard.lastName" (ngModelChange)="redraw()"/>
+            </div>
+          </div>
+          <div class="field">
+            <label for="vcard-org">Organization</label>
+            <input id="vcard-org" name="vcard-org" type="text" [(ngModel)]="content.vcard.organization" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field">
+            <label for="vcard-title">Title</label>
+            <input id="vcard-title" name="vcard-title" type="text" [(ngModel)]="content.vcard.title" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field">
+            <label for="vcard-phone">Phone</label>
+            <input id="vcard-phone" name="vcard-phone" type="tel" [(ngModel)]="content.vcard.phone" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field">
+            <label for="vcard-email">Email</label>
+            <input id="vcard-email" name="vcard-email" type="email" [(ngModel)]="content.vcard.email" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field">
+            <label for="vcard-street">Street</label>
+            <input id="vcard-street" name="vcard-street" type="text" [(ngModel)]="content.vcard.street" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="vcard-city">City</label>
+              <input id="vcard-city" name="vcard-city" type="text" [(ngModel)]="content.vcard.city" (ngModelChange)="redraw()"/>
+            </div>
+            <div class="field">
+              <label for="vcard-region">Region</label>
+              <input id="vcard-region" name="vcard-region" type="text" [(ngModel)]="content.vcard.region" (ngModelChange)="redraw()"/>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="vcard-postal">Postal code</label>
+              <input id="vcard-postal" name="vcard-postal" type="text" [(ngModel)]="content.vcard.postalCode" (ngModelChange)="redraw()"/>
+            </div>
+            <div class="field">
+              <label for="vcard-country">Country</label>
+              <input id="vcard-country" name="vcard-country" type="text" [(ngModel)]="content.vcard.country" (ngModelChange)="redraw()"/>
+            </div>
+          </div>
+          <div class="field">
+            <label for="vcard-url">Website</label>
+            <input id="vcard-url" name="vcard-url" type="url" [(ngModel)]="content.vcard.url" (ngModelChange)="redraw()"/>
+          </div>
+        }
+      </fieldset>
+
+      <fieldset>
+        <legend>Appearance</legend>
+        <div class="field">
+          <label for="canvas-mode">Canvas size</label>
+          <select id="canvas-mode" name="canvas-mode" [(ngModel)]="canvasSizeMode" (ngModelChange)="onCanvasModeChange()">
+            <option value="preset">Preset</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        @if (canvasSizeMode === 'preset') {
+          <div class="field">
+            <label for="canvas-preset">Preset size</label>
+            <select id="canvas-preset" name="canvas-preset" [(ngModel)]="canvasDimension" (ngModelChange)="onPresetSizeChange()">
+              @for (preset of sizePresets; track preset) {
+                <option [ngValue]="preset">{{preset}}px</option>
+              }
+            </select>
+          </div>
+        } @else {
+          <div class="field">
+            <label for="canvas-custom">Custom size ({{minCanvasSize}}–{{maxCanvasSize}} px)</label>
+            <input id="canvas-custom" name="canvas-custom" type="number" [min]="minCanvasSize" [max]="maxCanvasSize" [(ngModel)]="customCanvasSize" (ngModelChange)="onCustomSizeChange()"/>
+          </div>
+        }
+        <div class="field">
+          <label for="quiet-zone">Quiet zone ({{quietZone}} modules)</label>
+          <input id="quiet-zone" name="quiet-zone" type="range" min="0" max="16" [(ngModel)]="quietZone" (ngModelChange)="redraw()"/>
+        </div>
+        <div class="field">
+          <label for="ecc-level">Error correction</label>
+          <select id="ecc-level" name="ecc-level" [(ngModel)]="eccLevel" (ngModelChange)="redraw()">
+            <option value="L">Low (~7%)</option>
+            <option value="M">Medium (~15%)</option>
+            <option value="Q">Quartile (~25%)</option>
+            <option value="H">High (~30%)</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="qr-color">QR color</label>
+            <input id="qr-color" name="qr-color" type="color" [(ngModel)]="qrColor" (ngModelChange)="redraw()"/>
+          </div>
+          <div class="field">
+            <label for="bg-color">Background</label>
+            <input id="bg-color" name="bg-color" type="color" [(ngModel)]="backgroundColor" (ngModelChange)="redraw()"/>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Center icon</legend>
+        <div class="field">
+          <label for="qr-icon">Icon image</label>
+          <input id="qr-icon" name="qr-icon" type="file" accept="image/*" #iconFile (change)="onFileSelected($event)"/>
+        </div>
+        <div class="field">
+          <button type="button" (click)="removeIcon(iconFile)" [disabled]="!img">Remove icon</button>
+        </div>
+        <div class="field">
+          <label for="icon-size">Icon size ({{iconSizePercent}}% of code)</label>
+          <input id="icon-size" name="icon-size" type="range" min="8" max="32" [(ngModel)]="iconSizePercent" (ngModelChange)="redraw()"/>
+        </div>
+        <div class="field">
+          <label for="icon-padding">Padding around icon ({{iconPadding}} px)</label>
+          <input id="icon-padding" name="icon-padding" type="range" min="0" max="24" [(ngModel)]="iconPadding" (ngModelChange)="redraw()"/>
+        </div>
+        <div class="field">
+          <label for="icon-shape">Border shape</label>
+          <select id="icon-shape" name="icon-shape" [(ngModel)]="iconShape" (ngModelChange)="redraw()">
+            <option value="square">Square</option>
+            <option value="rounded">Rounded</option>
+            <option value="circular">Circular</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="icon-border-size">Border size ({{iconBorderSize}} px)</label>
+          <input id="icon-border-size" name="icon-border-size" type="range" min="0" max="16" [(ngModel)]="iconBorderSize" (ngModelChange)="redraw()"/>
+        </div>
+        <div class="field">
+          <label for="icon-border-color">Border color</label>
+          <input id="icon-border-color" name="icon-border-color" type="color" [(ngModel)]="iconBorderColor" (ngModelChange)="redraw()"/>
+        </div>
+        @if (iconWarning) {
+          <p class="warning" role="status">{{iconWarning}}</p>
+        }
+      </fieldset>
+
+      <fieldset>
+        <legend>Download</legend>
+        <div class="field">
+          <label for="download-name">File name</label>
+          <input id="download-name" name="download-name" type="text" [(ngModel)]="downloadName"/>
+        </div>
+        <div class="field">
+          <label for="download-format">Format</label>
+          <select id="download-format" name="download-format" [(ngModel)]="downloadFormat">
+            <option value="png">PNG</option>
+            <option value="jpeg">JPEG</option>
+            <option value="svg">SVG</option>
+          </select>
+        </div>
+        <button type="button" (click)="download()" [disabled]="!!errorMessage || !payloadPreview">Download</button>
+      </fieldset>
+    </form>
+
+    <section class="preview">
+      <p class="meta">Modules: {{dimension ?? 0}} × {{dimension ?? 0}}</p>
+      @if (errorMessage) {
+        <p class="error" role="alert">{{errorMessage}}</p>
+      }
+      <canvas #canvas [style.width.px]="canvasDimension" [style.max-width]="'100%'" [style.height]="'auto'" aria-label="QR code preview"></canvas>
+    </section>
+  </div>
+</div>

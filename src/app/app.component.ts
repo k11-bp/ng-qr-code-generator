@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import {QrGeneratorComponent} from "./qr-generator/qr-generator.component";
 
@@ -6,6 +6,7 @@ import {QrGeneratorComponent} from "./qr-generator/qr-generator.component";
     selector: 'app-root',
     imports: [RouterOutlet, QrGeneratorComponent],
     templateUrl: './app.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './app.component.css'
 })
 export class AppComponent {

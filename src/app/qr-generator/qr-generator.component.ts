@@ -1,4 +1,4 @@
-import {AfterViewInit, Component, ElementRef, OnInit, ViewChild} from '@angular/core';
+import {AfterViewInit, Component, ElementRef, OnInit, ViewChild, ChangeDetectionStrategy} from '@angular/core';
 import {qrcodegen} from "../qrcodegen";
 import {FormsModule} from "@angular/forms";
 
@@ -6,6 +6,7 @@ import {FormsModule} from "@angular/forms";
     selector: 'app-qr-generator',
     imports: [FormsModule],
     templateUrl: './qr-generator.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './qr-generator.component.css'
 })
 export class QrGeneratorComponent implements OnInit, AfterViewInit{
